@@ -1,0 +1,2 @@
+{"turn": 1, "stop_reason": "tool_use", "tool_calls": [{"id": "toolu_01BtPVyg7UcG2pLR2hfimS5b", "name": "lookup_policy", "input": {"policy_id": "POL-1008"}}], "latency_ms": 1340.1, "input_tokens": 2814, "output_tokens": 85}
+{"turn": 2, "stop_reason": "end_turn", "tool_calls": [], "latency_ms": 3503.6, "input_tokens": 3000, "output_tokens": 231}
