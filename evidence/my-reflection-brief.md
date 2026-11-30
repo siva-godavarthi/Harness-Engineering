@@ -49,6 +49,8 @@ A fixed limit can terminate a valid workflow before all required tools have run.
 
 The better design is to make termination depend on the explicit response state and to use appropriate safeguards for genuinely abnormal or excessive execution. A safeguard should not silently replace the normal completion protocol.
 
+**Evidence from my run:** `evidence/system1_agentic_loop/runs/20261129_181229/traces/claim_03_water_damage.jsonl` records seven turns with `stop_reason: tool_use`, followed by an eighth turn with `stop_reason: end_turn`. This is a concrete example of a valid workflow requiring multiple iterations before completion. `pytest_S1.log` records 30 passing tests.
+
 ### 3. Why does tool design matter?
 
 Tools are the interface between the model's reasoning and the application's real operations. Tool names, descriptions, input schemas, and return values should make each operation's purpose and constraints clear. Similar terminal actions should have distinct, unambiguous conditions so that the agent can select the correct one.
@@ -70,6 +72,8 @@ I learned that an agentic loop is not just a repeated API call. It is a control-
 Long conversations accumulate tool output and historical details. Sending the entire transcript to the model on every turn can increase token usage, cost, and latency. It can also make important facts harder to locate among less relevant historical content.
 
 The context strategy in this project separates information according to its continuing value. Verbose tool responses can be pruned to the fields needed for the decision. Important case facts can be retained in a compact structured block. Resolved conversation segments can be compressed, while the active issue should retain the detail needed for the next response.
+
+**Evidence from my run:** `evidence/system2_context_strategy/budget.json` records a baseline of 38,708 tokens and an assembled context of 16,764 tokens, a measured reduction of 56.69%. Its methodology field identifies Anthropic's `messages.count_tokens` endpoint as the token-count source.
 
 ### 6. What should be summarized and what should be preserved?
 
@@ -157,6 +161,8 @@ A process that runs repeatedly across shifts needs to retain useful information 
 
 This separation helps control the size of each invocation's working context. It also makes the system more practical for long-running workflows because the amount of data considered on each run does not need to grow with the complete history.
 
+**Evidence from my run:** `data/hot_state.json` is recorded as 643 bytes in `hot_state_size.txt`. The `shift_run_output.txt` log shows that shift C used SQL-windowed retrieval to select relevant records. These artifacts demonstrate compact frequently accessed state and bounded retrieval of historical records.
+
 ### 14. Why is crash recovery important?
 
 A multi-step workflow can fail after completing some operations but before completing the entire run. Without recovery logic, restarting could repeat completed work, lose progress, or produce inconsistent results.
@@ -184,39 +190,48 @@ I learned that orchestration addresses problems beyond a single model call. It i
 
 ### 17. How do the model, harness, and orchestration layers differ?
 
-- **Model layer:** The language model interprets the supplied context, reasons about the task, and selects among the tools and actions made available to it.
-- **Harness layer:** The application around the model manages prompts, tool schemas, tool execution, response handling, control flow, and validation for an individual agent run.
-- **Orchestration layer:** The system coordinates work across multiple runs or sessions. It manages persistent state, scheduling or invocation boundaries, recovery, and the combination of results.
+- **Model layer:** The language model interprets context, reasons about the task, and selects among the tools and actions made available to it.
+- **Harness layer:** The application manages prompts, tool schemas, tool execution, response handling, control flow, and validation for an individual agent run.
+- **Orchestration layer:** The system coordinates work across multiple runs or sessions, including persistent state, recovery, invocation boundaries, and combining results.
 
-These layers solve different problems. A capable model does not remove the need for a correct harness, and a correct single-run harness does not by itself solve persistence and recovery across multiple invocations. The evidence here illustrates the distinction: `claims_intake/loop.py` controls a single agent run, `CLAUDE.md` and its imported standards constrain coding-agent behaviour, while `shift_run_output.txt` demonstrates orchestration across a bounded shift window.
+**Source-file mapping:**
+- **Model/API layer:** `claims_intake/client.py`, where the Anthropic `messages.create` call is made.
+- **Harness layer:** `claims_intake/loop.py`, whose `run` function handles model responses, tool dispatch, and stop-reason control flow.
+- **Orchestration layer:** the System 4 recovery and fork/scratchpad implementation. The artifacts currently identified here are `data/hot_state.json`, `scratchpad_line.jsonl`, and `shift_run_output.txt`, but they do not establish the exact Python source filename. `shift_run_output.txt` is a run log, not a source module. Before submission, I must locate the actual System 4 source module and replace this note with its exact relative path.
+
+A capable model does not remove the need for a correct harness, and a correct single-run harness does not by itself solve persistence and recovery across multiple invocations.
 
 ### 18. Which constraints should be deterministic, and which can be prompt-guided?
 
-Constraints that protect system integrity should be enforced deterministically wherever possible. Examples include validating input schemas, restricting tool permissions, enforcing file or state-size limits, and checking whether required workflow steps have completed.
+Constraints that protect system integrity should be enforced deterministically wherever possible. Prompt guidance is useful for decisions requiring contextual judgment, but should not be the only protection for high-impact operations.
 
-Prompt guidance is useful for decisions that require contextual judgment, such as interpreting ambiguous information or choosing an appropriate response based on case details. However, a prompt should not be the only protection for an operation where an incorrect decision could cause serious or irreversible consequences.
+**Deterministic enforcement example:** System 4 uses a 30-minute staleness threshold. The test `test_threshold_constant_is_30_minutes` checks that configured value; `pytest_S4.log` records the System 4 test results. This is a code-level boundary that can be verified without relying on the model to follow an instruction.
+
+**Prompt-guided example:** System 3 uses `CLAUDE.md` and imported standards such as `@.claude/standards/api.md` to guide Claude Code. The path-scoped `.claude/rules/tests.md` adds guidance for matching test files. `validator_output.txt` records `OK`, and `pytest_S3.log` records 35 passing tests.
 
 My general rule is to enforce critical boundaries in code and use model judgment within those boundaries.
 
 ### 19. How are the context strategies in Systems 2 and 4 different?
 
-System 2 manages context within a continuing conversation. It reduces the amount of historical conversation that must be supplied while preserving the active issue and important facts.
+System 2 manages context within a continuing conversation. It uses pruning and compression: resolved segments are compressed, important case facts are retained in a structured block, and the active issue remains detailed.
 
-System 4 manages information across separate invocations. Instead of carrying a complete conversation forward, it persists compact state and retrieves relevant historical records when a new shift runs.
+System 4 manages information across separate invocations. It persists compact state and retrieves relevant historical records when a new shift runs, rather than carrying the entire history forward.
 
-Both systems aim to provide the model with only the information needed for the current task. The difference is where the information comes from and how continuity is maintained. System 2 reduces its measured context from **38,708** to **16,831 tokens** (a **56.52%** reduction). System 4 instead uses SQL-windowed retrieval for `shift=C` and keeps `data/hot_state.json` to **643 bytes**, with recovery governed by a **30-minute** staleness threshold.
+System 2's `budget.json` measures a reduction from **38,708** to **16,764 tokens** (**56.69%**). Its section counts are `case_facts` 204, `resolved_refund` 339, `resolved_subscription` 450, and `active` 15,789 tokens. These section counts sum to 16,782, which is 18 tokens higher than the recorded assembled total; I retain the values as recorded rather than silently reconciling them. System 4's `shift_run_output.txt` shows SQL-windowed retrieval for `shift=C`; `hot_state_size.txt` records `data/hot_state.json` at **643 bytes**, and `pytest_S4.log` includes the passing 30-minute threshold test.
 
 ### 20. Why are tests important beyond a successful demonstration run?
 
-A successful run shows that one particular execution completed. It does not prove that the system handles boundary conditions, malformed inputs, unexpected failures, or recovery scenarios correctly.
+A successful run shows that one execution completed. It does not prove that the system handles boundary conditions, malformed inputs, unexpected failures, or recovery scenarios correctly. Tests deliberately exercise conditions that may not occur in a normal demonstration.
 
-Tests can deliberately exercise conditions that may not occur in a normal demonstration, such as invalid tool inputs, missing state, interrupted workflows, permission boundaries, and size limits. These tests provide evidence that the safeguards work even when the system is not following the ideal path.
+**Evidence from my runs:** `pytest_S1.log` records 30 passed; `pytest_S2.log` records 28 passed and 2 expected skips; `pytest_S3.log` records 35 passed; and `pytest_S4.log` records 33 passed. In particular, System 4's `test_threshold_constant_is_30_minutes` checks a recovery boundary that a normal successful shift run alone would not prove.
 
 ### 21. What is the blast radius of an agent, and how can it be reduced?
 
 Blast radius is the potential scope of damage if an agent makes an incorrect decision or misuses a capability. It can be reduced by limiting tool permissions, validating inputs and outputs, separating read-only checks from write operations, requiring human approval for sensitive actions, and keeping persistent state controlled.
 
-The safest design is not to rely only on asking the model to behave carefully. The application should make unauthorized or unintended actions difficult or impossible through explicit technical boundaries.
+**Evidence from my project:** System 3's `CLAUDE.md`, `.claude/rules/tests.md`, and deployment-check skill definition show where repository guidance and tool permissions are configured. The skill uses a restricted read-only verification approach, and `validator_output.txt` records `OK`. This is a practical example of reducing blast radius through scoped instructions and limited capabilities rather than relying only on a prompt asking the agent to be careful.
+
+The safest design is to make unauthorized or unintended actions difficult or impossible through explicit technical boundaries.
 
 ### 22. What would I improve before using these systems in a production environment?
 
@@ -228,6 +243,8 @@ The safest design is not to rely only on asking the model to behave carefully. T
 6. **State management:** Validate persisted state, make writes safe against partial failure, and test recovery boundaries.
 7. **Documentation:** Keep architecture decisions, setup instructions, and operational procedures close to the code.
 
+**Evidence motivating these improvements:** The shared Python 3.13 environment is used across all four solutions, so a pinned dependency lockfile would reduce cross-project version drift. The System 1 trace `claim_03_water_damage.jsonl` demonstrates the value of structured traces for reconstructing tool flow. The System 2 control evaluation exposed a weakness in substring-based checking for Q6, so I would add a structured status-token assertion. System 4's 30-minute threshold test is a useful start; I would add tests immediately below, at, and above the threshold, along with interrupted-write and restart scenarios.
+
 ---
 
 ## Final reflection
@@ -236,10 +253,10 @@ This project helped me understand that building a dependable AI application invo
 
 The four systems demonstrate complementary parts of this work: control flow and tool use, context management, repository-level coding-agent configuration, and orchestration across repeated runs. Together, they show why reliability requires explicit interfaces, bounded permissions, persistent but compact state, observable execution, and tests for edge cases.
 
-The most important lesson I take from this project is that model capability and system reliability are not the same thing. A useful model must operate inside a carefully designed environment that makes correct behavior easier to achieve and unsafe behavior harder to perform. My own run evidence makes this concrete: the System 1 trace ends after seven `tool_use` turns with an eighth-turn `end_turn`; System 2 reduces the prompt budget by 56.52%; System 3 validates its modular configuration with `OK`; and System 4 processes shift C through a SQL window while retaining only 643 bytes of hot state.
+The most important lesson I take from this project is that model capability and system reliability are not the same thing. A useful model must operate inside a carefully designed environment that makes correct behavior easier to achieve and unsafe behavior harder to perform. My own run evidence makes this concrete: the System 1 trace ends after seven `tool_use` turns with an eighth-turn `end_turn`; System 2 reduces the prompt budget by 56.69%; System 3 validates its modular configuration with `OK`; and System 4 processes shift C through a SQL window while retaining only 643 bytes of hot state.
 
 ---
 
 ## Evidence-based synthesis of the four systems
 
-The four systems address different forms of unbounded complexity using explicit boundaries. System 1's `claims_intake/loop.py` follows model control signals, with `claim_03_water_damage.jsonl` showing seven `tool_use` turns and a final `end_turn`. System 2's `budget.json` records a reduction from 38,708 to 16,831 tokens (56.52%), while `eval.jsonl` answers all six questions correctly; the Q6 control result also demonstrates that a substring pass can miss a missing structured status token. System 3's `CLAUDE.md` imports shared standards, and `.claude/rules/tests.md` applies test conventions by matching paths across the repository rather than only within one directory subtree. System 4's `shift_run_output.txt` shows SQL-windowed processing for `shift=C`; the 30-minute stale threshold is covered by a passing test, and `hot_state_size.txt` records a 643-byte hot-state file. Together, these artifacts show that reliability depends on controlled loops, measured context, scoped instructions, bounded database access, compact state, and tests that verify both behaviour and output structure.
+The four systems address different forms of unbounded complexity using explicit boundaries. System 1's `claims_intake/loop.py` follows model control signals, with `claim_03_water_damage.jsonl` showing seven `tool_use` turns and a final `end_turn`. System 2's `budget.json` records a reduction from 38,708 to 16,764 tokens (56.69%), with section counts of 204, 339, 450, and 15,789; these sum to 16,782, 18 more than the recorded assembled total. `eval.jsonl` records six successful full-context answers, while the Q6 control result demonstrates that a substring pass can miss a missing structured status token. System 3's `CLAUDE.md` imports shared standards, and `.claude/rules/tests.md` applies test conventions by matching paths across the repository rather than only within one directory subtree. System 4's `shift_run_output.txt` shows SQL-windowed processing for `shift=C`; the 30-minute stale threshold is covered by a passing test, and `hot_state_size.txt` records a 643-byte hot-state file. Together, these artifacts show that reliability depends on controlled loops, measured context, scoped instructions, bounded database access, compact state, and tests that verify both behaviour and output structure.
