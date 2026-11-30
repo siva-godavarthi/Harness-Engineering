@@ -15,8 +15,6 @@
 - **Python:** Python 3.13 environment supplied at `/voc/data/py313-venv/`.
 - **Workspace:** `/voc/work/py3.13-exercises-and-project`.
 - **Claude endpoint:** `https://claude.vocareum.com`.
-- **Model used:** Not recorded in the evaluation evidence supplied for this reflection.
-- **API usage/cost:** Not recorded in the evaluation evidence supplied for this reflection.
 
 ### Test results
 
@@ -87,12 +85,28 @@ A structured case-facts block gives the model a compact, explicit representation
 
 The project guide asks for evaluation with the normal context and a control run in which the case-facts block is removed. Comparing these outputs helps determine whether the structured facts block materially improves the model's ability to answer questions accurately.
 
-**Evidence from my run:**
-- Baseline token count: **38,708** (`budget.json`).
-- Assembled token count: **16,831** (`budget.json`).
-- Reduction: **56.52%**.
-- Per-section counts: recorded under `per_section_tokens` in `budget.json`; the evaluation feedback supplied for this update did not enumerate the individual section values, so I have not guessed or substituted them.
-- Evaluation result: `eval.jsonl` answers all six questions correctly. In `eval_control.jsonl`, Q6 lacks a structured status token even though the substring checker marked it as passed. This shows why semantic output requirements must be checked in addition to boolean or substring-based pass flags.
+**Evidence from my run (`budget.json`):**
+
+- Token counting methodology: Anthropic `messages.count_tokens` endpoint.
+- Baseline context: **38,708 tokens**.
+- Assembled context: **16,764 tokens**.
+- Measured reduction: **56.69%**.
+
+The per-section token counts were:
+
+| Context section | Tokens |
+|---|---:|
+| `case_facts` | 204 |
+| `resolved_refund` | 339 |
+| `resolved_subscription` | 450 |
+| `active` | 15,789 |
+| **Sum of sections** | **16,782** |
+
+The sum of the individual sections is 18 tokens higher than the reported assembled total. I have retained both values exactly as recorded in `budget.json` rather than changing the measurements.
+
+The compression API recorded 12,334 input tokens and 326 output tokens for refund compression, and 11,475 input tokens and 437 output tokens for subscription compression.
+
+This experiment demonstrated how selecting relevant facts and resolved information can reduce the context supplied to the model. The measured reduction was 56.69%, while the evaluation results helped assess whether the compressed context still retained the information needed to answer questions correctly.
 
 ### 8. What did I learn?
 
