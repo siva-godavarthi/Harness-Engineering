@@ -197,9 +197,9 @@ I learned that orchestration addresses problems beyond a single model call. It i
 **Source-file mapping:**
 - **Model/API layer:** `claims_intake/client.py`, where the Anthropic `messages.create` call is made.
 - **Harness layer:** `claims_intake/loop.py`, whose `run` function handles model responses, tool dispatch, and stop-reason control flow.
-- **Orchestration layer:** the System 4 recovery and fork/scratchpad implementation. The artifacts currently identified here are `data/hot_state.json`, `scratchpad_line.jsonl`, and `shift_run_output.txt`, but they do not establish the exact Python source filename. `shift_run_output.txt` is a run log, not a source module. Before submission, I must locate the actual System 4 source module and replace this note with its exact relative path.
+- **Orchestration layer:** `Build a Multi-Shift Quality Monitoring System with Claude Orchestration/04-fork-scratchpad/solution/shift_monitor/recovery.py` implements crash-recovery behavior, while `.../shift_monitor/fork.py` implements the fork/scratchpad workflow. The orchestration pipeline is coordinated in `.../shift_monitor/pipeline.py`. These are the System 4 solution files, not the starter files.
 
-A capable model does not remove the need for a correct harness, and a correct single-run harness does not by itself solve persistence and recovery across multiple invocations.
+A capable model does not remove the need for a correct harness, and a correct single-run harness does not by itself solve persistence and recovery across multiple invocations. The source-file listing from my workspace confirms these modules exist under `04-fork-scratchpad/solution/shift_monitor/`; the supporting run evidence remains `shift_run_output.txt`, `data/hot_state.json`, and `scratchpad_line.jsonl`.
 
 ### 18. Which constraints should be deterministic, and which can be prompt-guided?
 
